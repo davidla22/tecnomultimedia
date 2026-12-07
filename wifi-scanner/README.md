@@ -20,6 +20,18 @@ python3 -m unittest            # pruebas
 | Windows | `netsh` (WiFi y servicios de ubicación activos) |
 | macOS | `system_profiler` (no expone BSSID en versiones recientes) |
 
+## En Android (Termux)
+1. Instala **Termux** y **Termux:API** desde F-Droid (las versiones de Play Store están desactualizadas).
+2. En Ajustes de Android: activa **Ubicación** y concede el permiso de ubicación a *Termux:API* (Android lo exige para escanear WiFi).
+3. En Termux:
+   ```bash
+   pkg install python termux-api git
+   git clone https://github.com/davidla22/tecnomultimedia && cd tecnomultimedia
+   git checkout ccr-76f49cd6-l0e3bl && cd wifi-scanner
+   python wifiscan.py
+   ```
+   Se abre el navegador del teléfono en `http://127.0.0.1:8765`. Android limita los escaneos (~4 cada 2 min).
+
 ## Qué detecta
 - Red abierta, WEP, WPA/TKIP, WPA2, WPA3, Enterprise (802.1X) y OWE.
 - **Posible gemelo malicioso**: mismo nombre con distinta seguridad (p. ej. abierta + protegida) o fabricantes distintos.

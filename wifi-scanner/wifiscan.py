@@ -553,6 +553,60 @@ def scan_macos():
     return nets
 
 
+def parse_android_caps(caps):
+    """Cadena 'capabilities' de Android, p. ej. [WPA2-PSK-CCMP][RSN-PSK+SAE-CCMP][ESS]."""
+    c = caps.upper()
+    proto, akm, ciph = set(), set(), set()
+    for tok in re.findall(r"\[([^\]]+)\]", c):
+        if tok.startswith("WEP"):
+            proto.add("WEP"); ciph.add("WEP")
+        elif tok.startswith("WPA2") or tok.startswith("RSN"):
+            proto.add("WPA3" if ("SAE" in tok and "PSK" not in tok) else "WPA2")
+            if "SAE" in tok and "PSK" in tok:
+                proto.add("WPA3")
+        elif tok.startswith("WPA"):
+            proto.add("WPA")
+        else:
+            continue
+        for k, a in (("PSK", "PSK"), ("SAE", "SAE"), ("EAP", "EAP"), ("OWE", "OWE")):
+            if k in tok:
+                akm.add(a)
+        if "OWE" in tok:
+            proto.add("OWE")
+        for k in ("TKIP", "CCMP", "GCMP"):
+            if k in tok:
+                ciph.add(k)
+    if "WEP" not in proto and not proto and "[ESS" in c and "OWE" in c:
+        proto.add("OWE")
+    return proto, akm, ciph
+
+
+def parse_termux(text):
+    data = json.loads(text)
+    if isinstance(data, dict):
+        raise ScanError(data.get("API_ERROR") or data.get("error") or "Termux:API no devolvió resultados.")
+    nets = []
+    for w in data:
+        proto, akm, ciph = parse_android_caps(w.get("capabilities", ""))
+        f = w.get("frequency_mhz")
+        nets.append({"ssid": w.get("ssid", ""), "bssid": w.get("bssid", ""), "signal_dbm": w.get("rssi"),
+                     "freq": f, "channel": freq_to_channel(f), "proto": proto, "akm": akm, "ciph": ciph})
+    return nets
+
+
+def scan_termux():
+    try:
+        _run(["termux-wifi-scanrequest"], timeout=15)  # Android limita la frecuencia de escaneos
+    except ScanError:
+        pass
+    time.sleep(2)
+    nets = parse_termux(_run(["termux-wifi-scaninfo"], timeout=20))
+    if not nets:
+        raise ScanError("Sin resultados. En Android: activa WiFi y Ubicación, y concede el permiso de ubicación a Termux:API. "
+                        "Android limita los escaneos (≈4 cada 2 min): espera un poco y reintenta.")
+    return nets
+
+
 DEMO = [
     # ssid, bssid, dbm, channel, freq, proto, akm, ciph, phy, rate, in_use
     ("MiCasa_5G", "50:C7:BF:21:9A:10", -48, 44, 5220, {"WPA2", "WPA3"}, {"PSK", "SAE"}, {"CCMP"}, "802.11ax", 866, True),
@@ -579,6 +633,8 @@ def do_scan(demo=False):
     system = platform.system()
     if demo:
         raw, backend = scan_demo(), "demo"
+    elif shutil.which("termux-wifi-scaninfo"):
+        raw, backend = scan_termux(), "termux (Android)"
     elif system == "Linux":
         raw, backend = scan_linux(), "nmcli"
     elif system == "Windows":
@@ -667,7 +723,8 @@ def main():
     url = f"http://{a.host}:{a.port}/"
     print(f"WiFi Scanner en {url}  (Ctrl+C para salir){'  [modo demo]' if a.demo else ''}")
     if not a.no_open:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+        opener = (lambda: subprocess.run(["termux-open-url", url])) if shutil.which("termux-open-url") else (lambda: webbrowser.open(url))
+        threading.Timer(0.6, opener).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

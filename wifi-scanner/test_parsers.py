@@ -38,6 +38,17 @@ class T(unittest.TestCase):
         self.assertEqual(len(n), 2)
         self.assertEqual(n[0]["channel"], 36); self.assertEqual(n[0]["signal_dbm"], -60)
         self.assertEqual(n[1]["proto"], set()); self.assertEqual(n[1]["channel"], 6)
+    def test_android(self):
+        j = json.dumps([{"ssid":"A","bssid":"aa:bb:cc:dd:ee:ff","rssi":-50,"frequency_mhz":5180,"capabilities":"[RSN-SAE-CCMP][ESS]"},
+                        {"ssid":"B","bssid":"aa:bb:cc:dd:ee:00","rssi":-70,"frequency_mhz":2437,"capabilities":"[WPA-PSK-TKIP][RSN-PSK-CCMP][ESS]"},
+                        {"ssid":"C","bssid":"aa:bb:cc:dd:ee:01","rssi":-60,"frequency_mhz":2412,"capabilities":"[ESS]"},
+                        {"ssid":"D","bssid":"aa:bb:cc:dd:ee:02","rssi":-60,"frequency_mhz":2412,"capabilities":"[WEP][ESS]"}])
+        n = {x["ssid"]: x for x in w.parse_termux(j)}
+        self.assertEqual(w.assess_security(n["A"]["proto"], n["A"]["akm"], n["A"]["ciph"])["label"], "WPA3-Personal")
+        self.assertEqual(n["A"]["channel"], 36)
+        self.assertEqual(n["B"]["proto"], {"WPA", "WPA2"}); self.assertIn("TKIP", n["B"]["ciph"])
+        self.assertEqual(n["C"]["proto"], set()); self.assertEqual(n["D"]["proto"], {"WEP"})
+        with self.assertRaises(w.ScanError): w.parse_termux('{"API_ERROR":"x"}')
     def test_scores(self):
         sc = lambda *a: w.assess_security(*a)["score"]
         self.assertLess(sc(set(), set(), set()), 10)
